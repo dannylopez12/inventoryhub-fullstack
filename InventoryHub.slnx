@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="InventoryHub.Client/InventoryHub.Client.csproj" />
+  <Project Path="InventoryHub.Server/InventoryHub.Server.csproj" />
+  <Project Path="InventoryHub.Shared/InventoryHub.Shared.csproj" />
+  <Project Path="InventoryHub.Tests/InventoryHub.Tests.csproj" />
+</Solution>

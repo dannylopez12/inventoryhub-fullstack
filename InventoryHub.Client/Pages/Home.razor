@@ -1,0 +1,118 @@
+@page "/"
+@using InventoryHub.Shared.Contracts
+@using InventoryHub.Client.Services
+@inject ProductApiClient Api
+
+<PageTitle>InventoryHub</PageTitle>
+
+<h1>InventoryHub</h1>
+<p class="text-secondary">Catálogo de inventario servido por la API de InventoryHub.</p>
+
+<div class="d-flex gap-2 align-items-center mb-3">
+    <button class="btn btn-primary" @onclick="() => LoadAsync(forceRefresh: true)" disabled="@_loading">
+        @(_loading ? "Cargando..." : "Actualizar")
+    </button>
+    @if (_lastLoad is not null)
+    {
+        <small class="text-secondary">
+            Última carga: @_lastLoad.Value.ToLocalTime().ToString("HH:mm:ss")
+            @(_fromCache ? " (desde caché)" : "") · @_elapsedMs ms
+        </small>
+    }
+</div>
+
+@if (_loading && _products is null)
+{
+    <p><em>Cargando catálogo...</em></p>
+}
+else if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        <strong>No se pudo cargar el catálogo.</strong>
+        <div>@_error</div>
+        <button class="btn btn-sm btn-outline-danger mt-2" @onclick="() => LoadAsync(true)">Reintentar</button>
+    </div>
+}
+else if (_products is { Count: 0 })
+{
+    <p class="text-secondary">El catálogo está vacío.</p>
+}
+else if (_products is not null)
+{
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>SKU</th>
+                <th>Producto</th>
+                <th>Categoría</th>
+                <th>Proveedor</th>
+                <th class="text-end">Precio</th>
+                <th class="text-end">Stock</th>
+                <th>Estado</th>
+                <th class="text-end">Valor</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _products)
+            {
+                <tr @key="p.Id">
+                    <td><code>@p.Sku</code></td>
+                    <td>@p.Name</td>
+                    <td>@p.Category.Name</td>
+                    <td>@p.Supplier.Name <small class="text-secondary">(@p.Supplier.LeadTimeDays d)</small></td>
+                    <td class="text-end">@p.Price.ToString("N2")</td>
+                    <td class="text-end">@p.Stock</td>
+                    <td><span class="badge @BadgeClass(p.Status)">@p.Status</span></td>
+                    <td class="text-end">@p.TotalValue.ToString("N2")</td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr>
+                <th colspan="7" class="text-end">Valor total del inventario</th>
+                <th class="text-end">@_products.Sum(p => p.TotalValue).ToString("N2")</th>
+            </tr>
+        </tfoot>
+    </table>
+}
+
+@code {
+    private List<Product>? _products;
+    private string? _error;
+    private bool _loading;
+    private bool _fromCache;
+    private long _elapsedMs;
+    private DateTimeOffset? _lastLoad;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync(bool forceRefresh = false)
+    {
+        _loading = true;
+        _error = null;
+        var started = DateTimeOffset.UtcNow;
+
+        var result = await Api.GetProductsAsync(forceRefresh);
+
+        _elapsedMs = (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds;
+        _loading = false;
+        _lastLoad = DateTimeOffset.UtcNow;
+
+        if (result.Success)
+        {
+            _products = result.Data;
+            _fromCache = result.FromCache;
+        }
+        else
+        {
+            _error = result.ErrorMessage;
+        }
+    }
+
+    private static string BadgeClass(StockStatus status) => status switch
+    {
+        StockStatus.Agotado => "text-bg-danger",
+        StockStatus.Bajo => "text-bg-warning",
+        _ => "text-bg-success",
+    };
+}
